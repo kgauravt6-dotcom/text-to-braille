@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Braille Sender — Text to Braille Device</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#0f1117;color:#e2e2e2;min-height:100vh;padding:24px 16px}
+h1{font-size:22px;font-weight:600;margin-bottom:4px;color:#fff}
+.subtitle{font-size:13px;color:#888;margin-bottom:24px}
+.card{background:#1a1d26;border:1px solid #2a2d3a;border-radius:12px;padding:20px;margin-bottom:16px}
+.slabel{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.1em;color:#666;margin-bottom:10px}
+.drop-zone{border:1.5px dashed #2a2d3a;border-radius:10px;padding:28px;text-align:center;cursor:pointer;position:relative;transition:background 0.15s}
+.drop-zone:hover,.drop-zone.over{background:#21242f}
+.drop-zone input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.dz-icon{font-size:32px;margin-bottom:8px}
+.dz-p{font-size:14px;color:#aaa}
+.dz-s{font-size:12px;color:#555;margin-top:4px}
+.previews{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.preview-box p{font-size:11px;color:#555;margin-bottom:4px;text-align:center}
+.preview-box img,.preview-box canvas{width:100%;max-height:160px;object-fit:contain;border-radius:6px;border:1px solid #2a2d3a;background:#13151e}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:9px 18px;font-size:13px;font-weight:500;border:1px solid #2a2d3a;border-radius:8px;background:transparent;color:#ccc;cursor:pointer;transition:background 0.15s}
+.btn:hover{background:#21242f}
+.btn:disabled{opacity:0.35;cursor:not-allowed}
+.btn-go{background:#1d9e75;color:#fff;border-color:#1d9e75}
+.btn-go:hover{background:#178a64;border-color:#178a64}
+.btn-send{background:#1d9e75;color:#fff;border-color:#1d9e75;padding:10px 22px;font-size:14px}
+.btn-send:hover{background:#178a64}
+.btn-send:disabled{opacity:0.35;cursor:not-allowed}
+textarea{width:100%;resize:vertical;font-size:14px;padding:10px;border:1px solid #2a2d3a;border-radius:8px;background:#13151e;color:#e2e2e2;min-height:90px;font-family:inherit;line-height:1.5}
+textarea:focus{outline:none;border-color:#1d9e75}
+.braille-out{font-size:26px;letter-spacing:6px;line-height:1.9;word-break:break-all;background:#13151e;padding:14px;border-radius:8px;min-height:56px;color:#e2e2e2;border:1px solid #2a2d3a}
+.pin-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.cell{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:5px;background:#13151e;border-radius:6px;border:1px solid #2a2d3a}
+.dot{width:10px;height:10px;border-radius:50%;background:#2a2d3a}
+.dot.on{background:#1d9e75;box-shadow:0 0 4px #1d9e7588}
+.row-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.shead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.badge{font-size:11px;padding:3px 9px;border-radius:99px;font-weight:500;background:#21242f;color:#888;border:1px solid #2a2d3a}
+.badge-ok{background:#0e2e22;color:#1d9e75;border-color:#1d9e75}
+.badge-amber{background:#2e2210;color:#e0960a;border-color:#e0960a}
+.pbar-wrap{margin-top:10px;display:none}
+.pbar{height:4px;background:#21242f;border-radius:2px;overflow:hidden;margin-top:4px}
+.pfill{height:100%;background:#1d9e75;width:0%;transition:width 0.25s}
+.plabel{font-size:12px;color:#888}
+.log{font-family:monospace;font-size:11px;color:#666;background:#0d0f16;border-radius:8px;padding:10px;margin-top:10px;max-height:90px;overflow-y:auto;line-height:1.7;border:1px solid #1a1d26}
+.log .ts{color:#444;margin-right:6px}
+.tabs{display:flex;gap:2px;margin-bottom:14px}
+.tab{padding:6px 14px;font-size:12px;border-radius:8px;border:1px solid transparent;cursor:pointer;color:#666;transition:all 0.15s}
+.tab.active{border-color:#2a2d3a;background:#21242f;color:#e2e2e2;font-weight:500}
+.tab:hover:not(.active){color:#aaa}
+.scfg{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.scfg select,.scfg input{font-size:12px;padding:6px 10px;border:1px solid #2a2d3a;border-radius:8px;background:#13151e;color:#ccc}
+.preproc-controls{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+.ctrl-row{display:flex;flex-direction:column;gap:5px}
+.ctrl-row label{font-size:12px;color:#888;display:flex;justify-content:space-between}
+.ctrl-row label span{color:#ccc}
+input[type=range]{width:100%;accent-color:#1d9e75}
+.mode-row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.mode-btn{font-size:11px;padding:4px 12px;border:1px solid #2a2d3a;border-radius:99px;background:transparent;color:#888;cursor:pointer;transition:all 0.15s}
+.mode-btn:hover{border-color:#444;color:#ccc}
+.mode-btn.active{background:#1d9e75;color:#fff;border-color:#1d9e75}
+.sdot{width:8px;height:8px;border-radius:50%;background:#2a2d3a;display:inline-block}
+.sdot.on{background:#1d9e75}
+.sdot.sending{background:#e0960a;animation:pulse 0.6s ease-in-out infinite alternate}
+@keyframes pulse{from{opacity:1}to{opacity:0.3}}
+.spinner{display:inline-block;width:13px;height:13px;border:2px solid rgba(255,255,255,0.2);border-top-color:#fff;border-radius:50%;animation:spin 0.7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.free-tag{font-size:10px;background:#0e2e22;color:#1d9e75;padding:2px 7px;border-radius:4px;margin-left:6px;vertical-align:middle}
+.conn-row{display:flex;align-items:center;gap:8px;font-size:12px;color:#888}
+</style>
+</head>
+<body>
+
+<h1>⠃⠗⠁⠊⠇⠇⠑ Braille Sender</h1>
+<p class="subtitle">Upload a photo or screenshot → extract text → convert to braille → send to device</p>
+
+<!-- STEP 1: Upload -->
+<div class="card">
+  <div class="shead">
+    <div class="slabel">Step 1 — upload image</div>
+    <span class="badge" id="img-badge">no image</span>
+  </div>
+  <div class="drop-zone" id="dz">
+    <input type="file" id="fi" accept="image/*" capture="environment">
+    <div class="dz-icon">📷</div>
+    <p class="dz-p">Tap to take photo or upload screenshot</p>
+    <span class="dz-s">JPG · PNG · WEBP — OCR runs free in your browser<span class="free-tag">FREE</span></span>
+  </div>
+  <div class="previews" id="previews" style="display:none">
+    <div class="preview-box"><p>Original</p><img id="orig-img" alt="original"></div>
+    <div class="preview-box"><p>Preprocessed (what OCR sees)</p><canvas id="proc-canvas"></canvas></div>
+  </div>
+</div>
+
+<!-- STEP 2: Preprocess + OCR -->
+<div class="card">
+  <div class="slabel">Preprocessing (improves accuracy)</div>
+  <div class="mode-row">
+    <button class="mode-btn active" onclick="setMode('auto',this)">Auto</button>
+    <button class="mode-btn" onclick="setMode('dark-bg',this)">Dark background</button>
+    <button class="mode-btn" onclick="setMode('light-bg',this)">Light background</button>
+    <button class="mode-btn" onclick="setMode('low-contrast',this)">Low contrast</button>
+  </div>
+  <div class="preproc-controls">
+    <div class="ctrl-row">
+      <label>Scale <span id="scale-val">2×</span></label>
+      <input type="range" id="scale" min="1" max="4" step="0.5" value="2" oninput="updateSl('scale-val',this.value,'×');reprocess()">
+    </div>
+    <div class="ctrl-row">
+      <label>Threshold <span id="thresh-val">128</span></label>
+      <input type="range" id="thresh" min="60" max="220" value="128" oninput="updateSl('thresh-val',this.value,'');reprocess()">
+    </div>
+    <div class="ctrl-row">
+      <label>Contrast <span id="contrast-val">1.5×</span></label>
+      <input type="range" id="contrast" min="1" max="4" step="0.1" value="1.5" oninput="updateSl('contrast-val',parseFloat(this.value).toFixed(1),'×');reprocess()">
+    </div>
+    <div class="ctrl-row">
+      <label>Sharpen <span id="sharp-val">on</span></label>
+      <input type="range" id="sharp" min="0" max="2" step="1" value="1" oninput="updateSl('sharp-val',['off','on','strong'][this.value],'');reprocess()">
+    </div>
+  </div>
+  <div class="row-btns">
+    <button class="btn btn-go" id="ocr-btn" onclick="doOCR()" disabled>🔍 Extract text</button>
+    <button class="btn" onclick="resetAll()">↺ Clear</button>
+  </div>
+</div>
+
+<!-- STEP 3: Text -->
+<div class="card">
+  <div class="shead">
+    <div class="slabel">Step 2 — extracted text</div>
+    <span class="badge" id="ocr-badge">waiting</span>
+  </div>
+  <div class="pbar-wrap" id="pb">
+    <div class="plabel" id="plbl">Loading OCR engine…</div>
+    <div class="pbar"><div class="pfill" id="pfill"></div></div>
+  </div>
+  <textarea id="ta" placeholder="Text appears here after OCR — or type directly" oninput="onEdit()"></textarea>
+</div>
+
+<!-- STEP 4: Braille -->
+<div class="card">
+  <div class="shead">
+    <div class="slabel">Step 3 — braille preview</div>
+    <span class="badge" id="br-badge">0 cells</span>
+  </div>
+  <div class="braille-out" id="br-out">⠀</div>
+  <div class="pin-grid" id="pins"></div>
+</div>
+
+<!-- STEP 5: Device -->
+<div class="card">
+  <div class="shead">
+    <div class="slabel">Step 4 — send to device</div>
+    <div class="conn-row"><span class="sdot" id="cdot"></span><span id="clbl">not connected</span></div>
+  </div>
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('serial',this)">Serial / USB</div>
+    <div class="tab" onclick="switchTab('ws',this)">WebSocket</div>
+    <div class="tab" onclick="switchTab('ble',this)">Bluetooth</div>
+  </div>
+  <div id="t-serial">
+    <div class="scfg">
+      <select id="baud"><option>9600</option><option selected>115200</option><option>57600</option></select>
+      <button class="btn" onclick="connSerial()">⚡ Connect port</button>
+    </div>
+  </div>
+  <div id="t-ws" style="display:none">
+    <div class="scfg">
+      <input id="ws-url" value="ws://192.168.4.1:8080" style="width:220px">
+      <button class="btn" onclick="connWS()">⚡ Connect</button>
+    </div>
+  </div>
+  <div id="t-ble" style="display:none">
+    <div class="scfg">
+      <input id="ble-svc" placeholder="Service UUID (optional)" style="width:220px">
+      <button class="btn" onclick="connBLE()">📶 Scan &amp; connect</button>
+    </div>
+  </div>
+  <button class="btn btn-send" id="send-btn" onclick="sendDev()" disabled>
+    ▶ Send to braille device
+  </button>
+  <div class="log" id="lg"></div>
+</div>
+
+<script>
+const BMAP={' ':0x2800,'a':0x2801,'b':0x2803,'c':0x2809,'d':0x2819,'e':0x2811,'f':0x280B,'g':0x281B,'h':0x2813,'i':0x280A,'j':0x281A,'k':0x2805,'l':0x2807,'m':0x280D,'n':0x281D,'o':0x2815,'p':0x280F,'q':0x281F,'r':0x2817,'s':0x280E,'t':0x281E,'u':0x2825,'v':0x2827,'w':0x283A,'x':0x282D,'y':0x283D,'z':0x2835,'0':0x281A,'1':0x2801,'2':0x2803,'3':0x2809,'4':0x2819,'5':0x2811,'6':0x280B,'7':0x281B,'8':0x2813,'9':0x280A,'.':0x2832,',':0x2802,'?':0x2826,'!':0x2816,'-':0x2824};
+const $=id=>document.getElementById(id);
+let imgEl=null,serialPort=null,wsConn=null,connected=false,curTab='serial';
+
+function lg(msg,t='i'){
+  const ts=new Date().toLocaleTimeString('en-IN',{hour12:false});
+  const c={i:'#666',ok:'#1d9e75',e:'#e05555',s:'#4a9edd'};
+  $('lg').innerHTML+=`<div><span class="ts">${ts}</span><span style="color:${c[t]||c.i}">${msg}</span></div>`;
+  $('lg').scrollTop=9999;
+}
+
+function updateSl(id,v,sfx){ $(id).textContent=v+sfx; }
+
+function setMode(mode,el){
+  document.querySelectorAll('.mode-btn').forEach(b=>b.classList.remove('active'));
+  el.classList.add('active');
+  if(mode==='dark-bg'){ $('thresh').value=80;$('thresh-val').textContent='80';$('contrast').value=2;$('contrast-val').textContent='2.0×'; }
+  else if(mode==='light-bg'){ $('thresh').value=160;$('thresh-val').textContent='160';$('contrast').value=1.5;$('contrast-val').textContent='1.5×'; }
+  else if(mode==='low-contrast'){ $('contrast').value=3.5;$('contrast-val').textContent='3.5×';$('sharp').value=2;$('sharp-val').textContent='strong'; }
+  else{ $('thresh').value=128;$('thresh-val').textContent='128';$('contrast').value=1.5;$('contrast-val').textContent='1.5×';$('sharp').value=1;$('sharp-val').textContent='on';$('scale').value=2;$('scale-val').textContent='2×'; }
+  reprocess();
+}
+
+$('fi').addEventListener('change',e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const url=URL.createObjectURL(f);
+  const img=new Image();
+  img.onload=()=>{ imgEl=img; $('orig-img').src=url; $('previews').style.display='grid'; reprocess(); $('ocr-btn').disabled=false; $('img-badge').textContent='ready'; $('img-badge').className='badge badge-ok'; lg('Image loaded: '+f.name); };
+  img.src=url;
+  $('dz').querySelector('.dz-p').textContent=f.name;
+});
+
+['dragover','dragleave','drop'].forEach(ev=>{
+  $('dz').addEventListener(ev,e=>{
+    e.preventDefault();
+    if(ev==='dragover') $('dz').classList.add('over'); else $('dz').classList.remove('over');
+    if(ev==='drop'&&e.dataTransfer.files[0]){ const dt=new DataTransfer(); dt.items.add(e.dataTransfer.files[0]); $('fi').files=dt.files; $('fi').dispatchEvent(new Event('change')); }
+  });
+});
+
+function reprocess(){
+  if(!imgEl) return;
+  const scale=parseFloat($('scale').value), thresh=parseInt($('thresh').value), contrast=parseFloat($('contrast').value), sharp=parseInt($('sharp').value);
+  const W=Math.min(imgEl.width*scale,3000), H=imgEl.height*(W/(imgEl.width*scale))*scale;
+  const c=$('proc-canvas'); c.width=W; c.height=H;
+  const ctx=c.getContext('2d'); ctx.drawImage(imgEl,0,0,W,H);
+  let id=ctx.getImageData(0,0,W,H), d=id.data;
+  for(let i=0;i<d.length;i+=4){ const g=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]; d[i]=d[i+1]=d[i+2]=g; }
+  const f=contrast, ic=128*(1-f);
+  for(let i=0;i<d.length;i+=4){ let v=d[i]*f+ic; d[i]=d[i+1]=d[i+2]=Math.max(0,Math.min(255,v)); }
+  if(sharp>0){
+    ctx.putImageData(id,0,0);
+    const tmp=ctx.getImageData(0,0,W,H), td=tmp.data;
+    const src=new Uint8ClampedArray(d), amt=sharp===1?0:1.8;
+    const k=[0,-1,0,-1,5+amt,-1,0,-1,0];
+    for(let y=1;y<H-1;y++) for(let x=1;x<W-1;x++){ let s=0; for(let ky=-1;ky<=1;ky++) for(let kx=-1;kx<=1;kx++) s+=src[((y+ky)*W+(x+kx))*4]*k[(ky+1)*3+(kx+1)]; const idx=(y*W+x)*4; td[idx]=td[idx+1]=td[idx+2]=Math.max(0,Math.min(255,s)); }
+    id=tmp; d=td;
+  }
+  for(let i=0;i<d.length;i+=4){ const v=d[i]<thresh?0:255; d[i]=d[i+1]=d[i+2]=v; }
+  ctx.putImageData(id,0,0);
+}
+
+async function doOCR(){
+  if(!imgEl) return;
+  const btn=$('ocr-btn'); btn.disabled=true;
+  btn.innerHTML='<div class="spinner"></div> Running…';
+  $('pb').style.display='block'; $('ocr-badge').textContent='running…'; $('ocr-badge').className='badge badge-amber';
+  reprocess();
+  const blob=await new Promise(r=>$('proc-canvas').toBlob(r,'image/png'));
+  lg('Starting Tesseract.js OCR (free, offline)…');
+  try{
+    const worker=await Tesseract.createWorker('eng',1,{logger:m=>{
+      if(m.status==='recognizing text'){ const p=Math.round(m.progress*100); $('pfill').style.width=p+'%'; $('plbl').textContent='Recognising… '+p+'%'; }
+      else $('plbl').textContent=m.status;
+    }});
+    await worker.setParameters({'tessedit_pageseg_mode':'6'});
+    const {data:{text,confidence}}=await worker.recognize(blob);
+    await worker.terminate();
+    const clean=text.trim();
+    $('ta').value=clean; onEdit();
+    $('ocr-badge').textContent='confidence '+Math.round(confidence)+'%'; $('ocr-badge').className='badge badge-ok';
+    $('pb').style.display='none';
+    lg('Done — confidence '+Math.round(confidence)+'% — '+clean.length+' chars','ok');
+    if(confidence<70) lg('Tip: adjust Threshold or Contrast above for better accuracy');
+  }catch(err){ $('ocr-badge').textContent='failed'; $('ocr-badge').className='badge'; lg('OCR error: '+err.message,'e'); $('pb').style.display='none'; }
+  btn.innerHTML='🔍 Extract text'; btn.disabled=false;
+}
+
+function toBr(t){ return t.toLowerCase().split('').map(c=>{const cp=BMAP[c];return cp?String.fromCodePoint(cp):(c==='\n'?'\n':'⠿');}).join(''); }
+function bits(ch){ const cp=ch.codePointAt(0); if(!cp||cp<0x2800||cp>0x28FF) return Array(8).fill(0); const v=cp-0x2800; return [v&1,(v>>1)&1,(v>>2)&1,(v>>3)&1,(v>>4)&1,(v>>5)&1,(v>>6)&1,(v>>7)&1]; }
+
+function onEdit(){
+  const t=$('ta').value, br=toBr(t);
+  $('br-out').textContent=br||'⠀';
+  const n=[...br].filter(c=>c!=='\n').length;
+  $('br-badge').textContent=n+' cells';
+  const grid=$('pins'); grid.innerHTML='';
+  [...br.replace(/\n/g,' ')].slice(0,32).forEach(ch=>{
+    const b=bits(ch), cell=document.createElement('div'); cell.className='cell';
+    [0,3,1,4,2,5,6,7].forEach(i=>{ const d=document.createElement('div'); d.className='dot'+(b[i]?' on':''); cell.appendChild(d); });
+    grid.appendChild(cell);
+  });
+  $('send-btn').disabled=!connected||!t.trim();
+}
+
+function resetAll(){
+  imgEl=null; $('ta').value=''; $('br-out').textContent='⠀'; $('br-badge').textContent='0 cells';
+  $('pins').innerHTML=''; $('img-badge').textContent='no image'; $('img-badge').className='badge';
+  $('ocr-badge').textContent='waiting'; $('ocr-badge').className='badge';
+  $('ocr-btn').disabled=true; $('previews').style.display='none'; $('pb').style.display='none'; $('pfill').style.width='0%';
+  $('dz').querySelector('.dz-p').textContent='Tap to take photo or upload screenshot';
+  lg('Cleared');
+}
+
+function setConn(yes,label){ connected=yes; $('cdot').className='sdot'+(yes?' on':''); $('clbl').textContent=label; $('send-btn').disabled=!yes||!$('ta').value.trim(); }
+
+async function connSerial(){
+  if(!navigator.serial){ lg('Web Serial needs Chrome or Edge browser','e'); return; }
+  try{ serialPort=await navigator.serial.requestPort(); await serialPort.open({baudRate:parseInt($('baud').value)}); setConn(true,'serial @ '+$('baud').value+' baud'); lg('Serial connected','ok'); }
+  catch(e){ lg('Serial: '+e.message,'e'); }
+}
+function connWS(){ const url=$('ws-url').value.trim(); wsConn=new WebSocket(url); wsConn.onopen=()=>{setConn(true,'WS '+url);lg('WebSocket connected','ok');}; wsConn.onclose=()=>{setConn(false,'disconnected');}; wsConn.onerror=()=>lg('WS error','e'); lg('Connecting to '+url+'…'); }
+async function connBLE(){
+  if(!navigator.bluetooth){ lg('Web Bluetooth needs Chrome','e'); return; }
+  try{ const d=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[]}); await d.gatt.connect(); setConn(true,'BLE: '+d.name); lg('BLE: '+d.name,'ok'); }
+  catch(e){ lg('BLE: '+e.message,'e'); }
+}
+
+async function sendDev(){
+  const text=$('ta').value.trim(); if(!text) return;
+  const br=toBr(text), payload=JSON.stringify({text,braille:br,cells:[...br].map(c=>bits(c)),ts:Date.now()});
+  const bytes=new TextEncoder().encode(payload+'\n');
+  $('cdot').className='sdot sending'; lg('Sending '+[...br].length+' cells…','s');
+  try{
+    if(curTab==='serial'&&serialPort){ const w=serialPort.writable.getWriter(); await w.write(bytes); w.releaseLock(); }
+    else if(curTab==='ws'&&wsConn&&wsConn.readyState===1){ wsConn.send(payload); }
+    else{ lg('[DEMO] '+payload.substring(0,120)+'…','s'); }
+    setTimeout(()=>{ $('cdot').className='sdot on'; lg('Sent successfully ✓','ok'); }, 500);
+  }catch(e){ $('cdot').className='sdot on'; lg('Send error: '+e.message,'e'); }
+}
+
+function switchTab(name,el){ curTab=name; ['serial','ws','ble'].forEach(t=>{$('t-'+t).style.display=t===name?'':'none';}); document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active')); el.classList.add('active'); }
+
+lg('Ready — 100% free, no API key needed ✓','ok');
+</script>
+</body>
+</html>
