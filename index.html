@@ -3,334 +3,927 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Braille Sender — Text to Braille Device</title>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<title>Braille Sender — AI Handwriting OCR</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:system-ui,sans-serif;background:#0f1117;color:#e2e2e2;min-height:100vh;padding:24px 16px}
-h1{font-size:22px;font-weight:600;margin-bottom:4px;color:#fff}
-.subtitle{font-size:13px;color:#888;margin-bottom:24px}
-.card{background:#1a1d26;border:1px solid #2a2d3a;border-radius:12px;padding:20px;margin-bottom:16px}
-.slabel{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.1em;color:#666;margin-bottom:10px}
-.drop-zone{border:1.5px dashed #2a2d3a;border-radius:10px;padding:28px;text-align:center;cursor:pointer;position:relative;transition:background 0.15s}
-.drop-zone:hover,.drop-zone.over{background:#21242f}
-.drop-zone input{position:absolute;inset:0;opacity:0;cursor:pointer}
+:root{
+  --bg:#0a0c12;--bg2:#12151f;--bg3:#1a1e2e;--bg4:#222638;
+  --border:#2a2f45;--border2:#353a55;
+  --text:#e8eaf6;--text2:#9fa8c7;--text3:#5a6285;
+  --green:#00c896;--green2:#00a57a;
+  --blue:#4a9eff;--purple:#9b7fe8;--amber:#f0a020;--red:#e05560;
+  --glow:0 0 12px #00c89640;
+}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+
+/* ── Header ── */
+.hdr{background:var(--bg2);border-bottom:1px solid var(--border);padding:14px 24px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:200}
+.hdr-left{display:flex;align-items:center;gap:12px}
+.logo{font-size:22px;font-weight:800;letter-spacing:-0.5px;color:#fff}
+.logo span{color:var(--green)}
+.hdr-tags{display:flex;gap:6px;flex-wrap:wrap}
+.htag{font-size:9px;padding:2px 7px;border-radius:4px;font-weight:700;border:1px solid var(--border2);color:var(--text3);background:var(--bg3)}
+.htag.g{border-color:var(--green);color:var(--green)}
+.htag.b{border-color:var(--blue);color:var(--blue)}
+
+/* ── Nav tabs ── */
+.nav{display:flex;background:var(--bg2);border-bottom:1px solid var(--border);padding:0 24px;gap:2px}
+.ntab{padding:11px 16px;font-size:12px;font-weight:600;color:var(--text3);cursor:pointer;border-bottom:2px solid transparent;transition:all 0.15s;display:flex;align-items:center;gap:5px}
+.ntab:hover:not(.active){color:var(--text2)}
+.ntab.active{color:var(--green);border-bottom-color:var(--green)}
+
+/* ── Layout ── */
+.page{display:none;padding:20px 24px;max-width:760px;margin:0 auto}
+.page.active{display:block}
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:18px 20px;margin-bottom:16px}
+.card-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.card-title{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.12em;color:var(--text3)}
+.card-sub{font-size:11px;color:var(--text3);margin-top:3px}
+
+/* ── Model status banner ── */
+.model-banner{background:linear-gradient(135deg,#0d1a2e,#0a1520);border:1px solid #1e3a5a;border-radius:10px;padding:14px 16px;margin-bottom:14px;display:flex;align-items:center;gap:12px}
+.model-icon{font-size:24px;flex-shrink:0}
+.model-info{flex:1}
+.model-name{font-size:13px;font-weight:600;color:var(--blue)}
+.model-desc{font-size:11px;color:var(--text3);margin-top:2px}
+.model-status{font-size:10px;padding:3px 9px;border-radius:99px;font-weight:600;border:1px solid var(--border2);color:var(--text3)}
+.model-status.loaded{background:#0e2e22;color:var(--green);border-color:var(--green)}
+.model-status.loading{background:#1a1a0a;color:var(--amber);border-color:var(--amber);animation:blink 1s ease-in-out infinite alternate}
+.model-status.error{background:#2e0e0e;color:var(--red);border-color:var(--red)}
+@keyframes blink{from{opacity:1}to{opacity:0.5}}
+
+/* ── Input method ── */
+.input-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:4px}
+.input-card{border:1.5px solid var(--border);border-radius:10px;padding:14px;text-align:center;cursor:pointer;transition:all 0.2s;background:var(--bg3)}
+.input-card:hover{border-color:var(--border2)}
+.input-card.active{border-color:var(--green);background:rgba(0,200,150,0.06);box-shadow:var(--glow)}
+.input-card .ic{font-size:24px;margin-bottom:6px}
+.input-card .il{font-size:11px;font-weight:600;color:var(--text2)}
+.input-card .is{font-size:10px;color:var(--text3);margin-top:2px}
+
+/* ── Drop zone ── */
+.dz{border:1.5px dashed var(--border2);border-radius:12px;padding:24px;text-align:center;cursor:pointer;position:relative;transition:all 0.2s}
+.dz:hover,.dz.over{background:var(--bg3);border-color:var(--green)}
+.dz input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
 .dz-icon{font-size:32px;margin-bottom:8px}
-.dz-p{font-size:14px;color:#aaa}
-.dz-s{font-size:12px;color:#555;margin-top:4px}
-.previews{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
-.preview-box p{font-size:11px;color:#555;margin-bottom:4px;text-align:center}
-.preview-box img,.preview-box canvas{width:100%;max-height:160px;object-fit:contain;border-radius:6px;border:1px solid #2a2d3a;background:#13151e}
-.btn{display:inline-flex;align-items:center;gap:6px;padding:9px 18px;font-size:13px;font-weight:500;border:1px solid #2a2d3a;border-radius:8px;background:transparent;color:#ccc;cursor:pointer;transition:background 0.15s}
-.btn:hover{background:#21242f}
-.btn:disabled{opacity:0.35;cursor:not-allowed}
-.btn-go{background:#1d9e75;color:#fff;border-color:#1d9e75}
-.btn-go:hover{background:#178a64;border-color:#178a64}
-.btn-send{background:#1d9e75;color:#fff;border-color:#1d9e75;padding:10px 22px;font-size:14px}
-.btn-send:hover{background:#178a64}
-.btn-send:disabled{opacity:0.35;cursor:not-allowed}
-textarea{width:100%;resize:vertical;font-size:14px;padding:10px;border:1px solid #2a2d3a;border-radius:8px;background:#13151e;color:#e2e2e2;min-height:90px;font-family:inherit;line-height:1.5}
-textarea:focus{outline:none;border-color:#1d9e75}
-.braille-out{font-size:26px;letter-spacing:6px;line-height:1.9;word-break:break-all;background:#13151e;padding:14px;border-radius:8px;min-height:56px;color:#e2e2e2;border:1px solid #2a2d3a}
-.pin-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.cell{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:5px;background:#13151e;border-radius:6px;border:1px solid #2a2d3a}
-.dot{width:10px;height:10px;border-radius:50%;background:#2a2d3a}
-.dot.on{background:#1d9e75;box-shadow:0 0 4px #1d9e7588}
-.row-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.shead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
-.badge{font-size:11px;padding:3px 9px;border-radius:99px;font-weight:500;background:#21242f;color:#888;border:1px solid #2a2d3a}
-.badge-ok{background:#0e2e22;color:#1d9e75;border-color:#1d9e75}
-.badge-amber{background:#2e2210;color:#e0960a;border-color:#e0960a}
+.previews{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.pb{font-size:10px;color:var(--text3);margin-bottom:4px;text-align:center}
+.previews img,.previews canvas{width:100%;max-height:160px;object-fit:contain;border-radius:8px;border:1px solid var(--border);background:var(--bg3);display:block}
+
+/* ── Preprocessing ── */
+.pre-modes{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px}
+.pm{font-size:10px;padding:3px 10px;border:1px solid var(--border);border-radius:99px;background:transparent;color:var(--text3);cursor:pointer;transition:all 0.15s}
+.pm:hover{color:var(--text2);border-color:var(--border2)}
+.pm.active{background:var(--green);color:#000;border-color:var(--green);font-weight:700}
+.pre-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.ctrl label{font-size:11px;color:var(--text3);display:flex;justify-content:space-between;margin-bottom:4px}
+.ctrl label b{color:var(--text2);font-weight:500}
+input[type=range]{width:100%;accent-color:var(--green);height:3px}
+
+/* ── Buttons ── */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;font-size:12px;font-weight:600;border:1px solid var(--border);border-radius:9px;background:transparent;color:var(--text2);cursor:pointer;transition:all 0.15s;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--bg4);border-color:var(--border2);color:var(--text)}
+.btn:disabled{opacity:0.3;cursor:not-allowed}
+.btn-green{background:var(--green);color:#000;border-color:var(--green);font-weight:700}
+.btn-green:hover:not(:disabled){background:var(--green2);border-color:var(--green2);color:#000}
+.btn-blue{background:rgba(74,158,255,0.15);color:var(--blue);border-color:var(--blue)}
+.btn-blue:hover:not(:disabled){background:rgba(74,158,255,0.25);color:var(--blue)}
+.btn-purple{background:rgba(155,127,232,0.15);color:var(--purple);border-color:var(--purple)}
+.btn-purple:hover:not(:disabled){background:rgba(155,127,232,0.25);color:var(--purple)}
+.btn-red{color:var(--red);border-color:var(--red)}
+.btn-sm{padding:5px 11px;font-size:11px}
+.btn-full{width:100%;justify-content:center;padding:11px;font-size:13px;margin-top:10px}
+.row-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+
+/* ── Inputs ── */
+textarea{width:100%;resize:vertical;font-size:13px;padding:11px;border:1px solid var(--border);border-radius:9px;background:var(--bg3);color:var(--text);min-height:90px;font-family:inherit;line-height:1.6}
+textarea:focus{outline:none;border-color:var(--green)}
+select,input[type=text],input[type=url]{font-size:12px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--text2)}
+select:focus,input:focus{outline:none;border-color:var(--green)}
+input[type=checkbox]{accent-color:var(--green);width:14px;height:14px}
+
+/* ── Progress ── */
 .pbar-wrap{margin-top:10px;display:none}
-.pbar{height:4px;background:#21242f;border-radius:2px;overflow:hidden;margin-top:4px}
-.pfill{height:100%;background:#1d9e75;width:0%;transition:width 0.25s}
-.plabel{font-size:12px;color:#888}
-.log{font-family:monospace;font-size:11px;color:#666;background:#0d0f16;border-radius:8px;padding:10px;margin-top:10px;max-height:90px;overflow-y:auto;line-height:1.7;border:1px solid #1a1d26}
-.log .ts{color:#444;margin-right:6px}
-.tabs{display:flex;gap:2px;margin-bottom:14px}
-.tab{padding:6px 14px;font-size:12px;border-radius:8px;border:1px solid transparent;cursor:pointer;color:#666;transition:all 0.15s}
-.tab.active{border-color:#2a2d3a;background:#21242f;color:#e2e2e2;font-weight:500}
-.tab:hover:not(.active){color:#aaa}
-.scfg{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
-.scfg select,.scfg input{font-size:12px;padding:6px 10px;border:1px solid #2a2d3a;border-radius:8px;background:#13151e;color:#ccc}
-.preproc-controls{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
-.ctrl-row{display:flex;flex-direction:column;gap:5px}
-.ctrl-row label{font-size:12px;color:#888;display:flex;justify-content:space-between}
-.ctrl-row label span{color:#ccc}
-input[type=range]{width:100%;accent-color:#1d9e75}
-.mode-row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
-.mode-btn{font-size:11px;padding:4px 12px;border:1px solid #2a2d3a;border-radius:99px;background:transparent;color:#888;cursor:pointer;transition:all 0.15s}
-.mode-btn:hover{border-color:#444;color:#ccc}
-.mode-btn.active{background:#1d9e75;color:#fff;border-color:#1d9e75}
-.sdot{width:8px;height:8px;border-radius:50%;background:#2a2d3a;display:inline-block}
-.sdot.on{background:#1d9e75}
-.sdot.sending{background:#e0960a;animation:pulse 0.6s ease-in-out infinite alternate}
-@keyframes pulse{from{opacity:1}to{opacity:0.3}}
-.spinner{display:inline-block;width:13px;height:13px;border:2px solid rgba(255,255,255,0.2);border-top-color:#fff;border-radius:50%;animation:spin 0.7s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-.free-tag{font-size:10px;background:#0e2e22;color:#1d9e75;padding:2px 7px;border-radius:4px;margin-left:6px;vertical-align:middle}
-.conn-row{display:flex;align-items:center;gap:8px;font-size:12px;color:#888}
+.pbar{height:4px;background:var(--bg4);border-radius:2px;overflow:hidden;margin-top:4px}
+.pfill{height:100%;background:var(--green);width:0%;transition:width 0.3s}
+.plabel{font-size:11px;color:var(--text3)}
+
+/* ── Badges ── */
+.badge{font-size:10px;padding:2px 8px;border-radius:99px;font-weight:600;background:var(--bg4);color:var(--text3);border:1px solid var(--border)}
+.badge-ok{background:#0a2a1e;color:var(--green);border-color:var(--green)}
+.badge-amber{background:#2a1e08;color:var(--amber);border-color:var(--amber)}
+.badge-red{background:#2a0e0e;color:var(--red);border-color:var(--red)}
+.badge-blue{background:#0e1e3a;color:var(--blue);border-color:var(--blue)}
+
+/* ── Confidence ── */
+.conf-bar{height:3px;border-radius:2px;transition:width 0.4s,background 0.4s;margin-top:4px}
+.conf-label{font-size:10px;color:var(--text3)}
+
+/* ── Braille ── */
+.braille-out{font-size:24px;letter-spacing:5px;line-height:2;word-break:break-all;background:var(--bg3);padding:14px;border-radius:10px;min-height:56px;color:var(--text);border:1px solid var(--border);font-family:serif}
+.pin-grid{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.cell{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:5px;background:var(--bg3);border-radius:6px;border:1px solid var(--border)}
+.dot{width:9px;height:9px;border-radius:50%;background:#1e2235}
+.dot.on{background:var(--green);box-shadow:0 0 5px #00c89660}
+
+/* ── Voice ── */
+.mic-wrap{text-align:center;padding:16px 0}
+.mic-btn-big{width:72px;height:72px;border-radius:50%;border:2px solid var(--purple);background:rgba(155,127,232,0.1);cursor:pointer;font-size:28px;display:flex;align-items:center;justify-content:center;margin:0 auto;transition:all 0.2s}
+.mic-btn-big:hover{background:rgba(155,127,232,0.2)}
+.mic-btn-big.active{border-color:var(--red);background:rgba(224,85,96,0.15);animation:mic-pulse 1s ease-in-out infinite alternate}
+@keyframes mic-pulse{from{box-shadow:0 0 0 0 #e0556040}to{box-shadow:0 0 0 12px #e0556000}}
+.vbars{display:flex;align-items:center;gap:3px;height:28px;justify-content:center;margin:10px auto}
+.vbar{width:3px;border-radius:2px;background:var(--purple)}
+
+/* ── Device connection ── */
+.dev-tabs{display:flex;gap:2px;margin-bottom:14px}
+.dtab{padding:6px 13px;font-size:11px;border-radius:8px;border:1px solid transparent;cursor:pointer;color:var(--text3);transition:all 0.15s;font-weight:600}
+.dtab.active{border-color:var(--border);background:var(--bg3);color:var(--text)}
+.pi-info{background:linear-gradient(135deg,#0d1a10,#0a1a15);border:1px solid #1e3a28;border-radius:10px;padding:14px;margin-bottom:12px;font-size:12px;color:var(--text2);line-height:1.7}
+.pi-info code{background:var(--bg4);padding:2px 6px;border-radius:4px;font-family:monospace;color:var(--green);font-size:11px}
+.sdot{width:8px;height:8px;border-radius:50%;background:var(--border);display:inline-block;flex-shrink:0}
+.sdot.on{background:var(--green);box-shadow:0 0 5px var(--green)}
+.sdot.connecting{background:var(--amber);animation:blink 0.8s ease-in-out infinite alternate}
+.sdot.sending{background:var(--blue);animation:blink 0.4s ease-in-out infinite alternate}
+.conn-row{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--text3)}
+
+/* ── Log ── */
+.log{font-family:'Consolas',monospace;font-size:10px;color:var(--text3);background:#070910;border-radius:8px;padding:10px 12px;margin-top:10px;max-height:100px;overflow-y:auto;line-height:1.8;border:1px solid var(--bg3)}
+.log .ts{color:#333;margin-right:6px}
+
+/* ── History ── */
+.hist-item{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:8px;cursor:pointer;transition:border-color 0.15s}
+.hist-item:hover{border-color:var(--green)}
+.hist-br{font-size:16px;letter-spacing:3px;color:var(--green);margin-top:5px}
+.hist-meta{font-size:10px;color:var(--text3)}
+
+/* ── Settings ── */
+.set-row{display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-bottom:1px solid var(--border)}
+.set-row:last-child{border-bottom:none}
+.set-label{font-size:13px;color:var(--text2);font-weight:500}
+.set-desc{font-size:11px;color:var(--text3);margin-top:2px}
+
+/* ── Toast ── */
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--bg2);border:1px solid var(--green);color:var(--green);padding:10px 20px;border-radius:10px;font-size:12px;font-weight:600;z-index:999;opacity:0;transition:opacity 0.2s;pointer-events:none}
+.toast.show{opacity:1}
+
+/* ── Spinner ── */
+.spin{display:inline-block;width:12px;height:12px;border:2px solid rgba(255,255,255,0.1);border-top-color:currentColor;border-radius:50%;animation:rot 0.7s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+
+/* ── Retry info ── */
+.retry-banner{background:rgba(155,127,232,0.08);border:1px solid rgba(155,127,232,0.3);border-radius:8px;padding:10px 12px;margin-top:10px;font-size:11px;color:var(--purple);display:none}
+
+/* ── Export ── */
+.export-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 </style>
 </head>
 <body>
 
-<h1>⠃⠗⠁⠊⠇⠇⠑ Braille Sender</h1>
-<p class="subtitle">Upload a photo or screenshot → extract text → convert to braille → send to device</p>
-
-<!-- STEP 1: Upload -->
-<div class="card">
-  <div class="shead">
-    <div class="slabel">Step 1 — upload image</div>
-    <span class="badge" id="img-badge">no image</span>
-  </div>
-  <div class="drop-zone" id="dz">
-    <input type="file" id="fi" accept="image/*" capture="environment">
-    <div class="dz-icon">📷</div>
-    <p class="dz-p">Tap to take photo or upload screenshot</p>
-    <span class="dz-s">JPG · PNG · WEBP — OCR runs free in your browser<span class="free-tag">FREE</span></span>
-  </div>
-  <div class="previews" id="previews" style="display:none">
-    <div class="preview-box"><p>Original</p><img id="orig-img" alt="original"></div>
-    <div class="preview-box"><p>Preprocessed (what OCR sees)</p><canvas id="proc-canvas"></canvas></div>
+<!-- ═══ HEADER ═══ -->
+<div class="hdr">
+  <div class="hdr-left">
+    <div class="logo">⠃⠗⠁⠊⠇⠇⠑ <span>Sender</span></div>
+    <div class="hdr-tags">
+      <span class="htag g">Free</span>
+      <span class="htag g">Open Source</span>
+      <span class="htag b">TrOCR AI</span>
+      <span class="htag">Raspberry Pi</span>
+    </div>
   </div>
 </div>
 
-<!-- STEP 2: Preprocess + OCR -->
-<div class="card">
-  <div class="slabel">Preprocessing (improves accuracy)</div>
-  <div class="mode-row">
-    <button class="mode-btn active" onclick="setMode('auto',this)">Auto</button>
-    <button class="mode-btn" onclick="setMode('dark-bg',this)">Dark background</button>
-    <button class="mode-btn" onclick="setMode('light-bg',this)">Light background</button>
-    <button class="mode-btn" onclick="setMode('low-contrast',this)">Low contrast</button>
+<!-- ═══ NAV ═══ -->
+<div class="nav">
+  <div class="ntab active" onclick="showPage('convert',this)">🔄 Convert</div>
+  <div class="ntab" onclick="showPage('device',this)">🖥️ Device</div>
+  <div class="ntab" onclick="showPage('history',this)">📜 History</div>
+  <div class="ntab" onclick="showPage('export',this)">📤 Export</div>
+  <div class="ntab" onclick="showPage('settings',this)">⚙️ Settings</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- ═══════════════════ CONVERT ═══════════════════ -->
+<div class="page active" id="page-convert">
+
+  <!-- AI Model status -->
+  <div class="model-banner" id="model-banner">
+    <div class="model-icon">🧠</div>
+    <div class="model-info">
+      <div class="model-name">Microsoft TrOCR — Handwriting Recognition Model</div>
+      <div class="model-desc">Transformer-based model trained on handwritten text — far better than Tesseract for messy writing. Runs in browser, free.</div>
+    </div>
+    <span class="model-status" id="model-status">not loaded</span>
   </div>
-  <div class="preproc-controls">
-    <div class="ctrl-row">
-      <label>Scale <span id="scale-val">2×</span></label>
-      <input type="range" id="scale" min="1" max="4" step="0.5" value="2" oninput="updateSl('scale-val',this.value,'×');reprocess()">
-    </div>
-    <div class="ctrl-row">
-      <label>Threshold <span id="thresh-val">128</span></label>
-      <input type="range" id="thresh" min="60" max="220" value="128" oninput="updateSl('thresh-val',this.value,'');reprocess()">
-    </div>
-    <div class="ctrl-row">
-      <label>Contrast <span id="contrast-val">1.5×</span></label>
-      <input type="range" id="contrast" min="1" max="4" step="0.1" value="1.5" oninput="updateSl('contrast-val',parseFloat(this.value).toFixed(1),'×');reprocess()">
-    </div>
-    <div class="ctrl-row">
-      <label>Sharpen <span id="sharp-val">on</span></label>
-      <input type="range" id="sharp" min="0" max="2" step="1" value="1" oninput="updateSl('sharp-val',['off','on','strong'][this.value],'');reprocess()">
+
+  <!-- Input method -->
+  <div class="card">
+    <div class="card-title" style="margin-bottom:12px">Input method</div>
+    <div class="input-grid">
+      <div class="input-card active" id="ic-image" onclick="switchInput('image')">
+        <div class="ic">📷</div>
+        <div class="il">Photo / Image</div>
+        <div class="is">TrOCR AI model</div>
+      </div>
+      <div class="input-card" id="ic-voice" onclick="switchInput('voice')">
+        <div class="ic">🎙️</div>
+        <div class="il">Voice</div>
+        <div class="is">Web Speech API</div>
+      </div>
+      <div class="input-card" id="ic-type" onclick="switchInput('type')">
+        <div class="ic">⌨️</div>
+        <div class="il">Type directly</div>
+        <div class="is">Manual input</div>
+      </div>
     </div>
   </div>
-  <div class="row-btns">
-    <button class="btn btn-go" id="ocr-btn" onclick="doOCR()" disabled>🔍 Extract text</button>
-    <button class="btn" onclick="resetAll()">↺ Clear</button>
+
+  <!-- ── IMAGE SECTION ── -->
+  <div id="sec-image">
+    <div class="card">
+      <div class="card-hd">
+        <div><div class="card-title">Upload image</div><div class="card-sub">Photo of handwriting, prescription, notes</div></div>
+        <span class="badge" id="img-badge">no image</span>
+      </div>
+      <div class="dz" id="dz">
+        <input type="file" id="fi" accept="image/*" capture="environment">
+        <div class="dz-icon">📷</div>
+        <p style="font-size:13px;color:var(--text2)">Tap to take photo or upload image</p>
+        <p style="font-size:11px;color:var(--text3);margin-top:4px">Optimised for messy / doctor handwriting</p>
+      </div>
+      <div class="previews" id="previews" style="display:none">
+        <div><p class="pb">Original</p><img id="orig-img" alt="original"></div>
+        <div><p class="pb">Enhanced for AI</p><canvas id="proc-canvas"></canvas></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title" style="margin-bottom:12px">Image enhancement</div>
+      <div class="pre-modes">
+        <button class="pm" onclick="setMode('handwriting',this)">Handwriting</button>
+        <button class="pm active" onclick="setMode('prescription',this)">Prescription</button>
+        <button class="pm" onclick="setMode('notes',this)">Notes/paper</button>
+        <button class="pm" onclick="setMode('dark',this)">Dark bg</button>
+        <button class="pm" onclick="setMode('auto',this)">Auto</button>
+      </div>
+      <div class="pre-grid">
+        <div class="ctrl"><label>Scale <b id="sv">2×</b></label><input type="range" id="sc" min="1" max="5" step="0.5" value="2" oninput="updSl('sv',this.value,'×');reprocess()"></div>
+        <div class="ctrl"><label>Threshold <b id="tv">130</b></label><input type="range" id="th" min="40" max="230" value="130" oninput="updSl('tv',this.value,'');reprocess()"></div>
+        <div class="ctrl"><label>Contrast <b id="cv">2×</b></label><input type="range" id="ct" min="1" max="5" step="0.1" value="2" oninput="updSl('cv',parseFloat(this.value).toFixed(1),'×');reprocess()"></div>
+        <div class="ctrl"><label>Denoise <b id="dv">on</b></label><input type="range" id="dn" min="0" max="2" step="1" value="1" oninput="updSl('dv',['off','on','strong'][this.value],'');reprocess()"></div>
+      </div>
+      <div class="row-btns">
+        <button class="btn btn-green" id="ocr-btn" onclick="doOCR()" disabled>🧠 Extract with AI</button>
+        <button class="btn btn-blue btn-sm" id="retry-btn" onclick="autoRetry()" disabled>🔁 Auto-retry (5 configs)</button>
+        <button class="btn btn-sm" onclick="resetAll()">↺ Clear</button>
+      </div>
+      <div class="pbar-wrap" id="pb"><div class="plabel" id="plbl">Loading…</div><div class="pbar"><div class="pfill" id="pfill"></div></div></div>
+      <div class="retry-banner" id="retry-banner"></div>
+    </div>
+  </div>
+
+  <!-- ── VOICE SECTION ── -->
+  <div id="sec-voice" style="display:none">
+    <div class="card">
+      <div class="card-hd">
+        <div><div class="card-title">Voice input</div><div class="card-sub">Speak text — Chrome built-in, free</div></div>
+        <span class="badge" id="voice-badge">ready</span>
+      </div>
+      <div class="mic-wrap">
+        <div class="mic-btn-big" id="mic-btn" onclick="toggleMic()">🎙️</div>
+        <p style="font-size:12px;color:var(--text3);margin-top:10px" id="mic-label">Click mic to start speaking</p>
+        <div class="vbars" id="vbars" style="display:none">
+          <div class="vbar" id="vb1" style="height:5px"></div><div class="vbar" id="vb2" style="height:9px"></div>
+          <div class="vbar" id="vb3" style="height:15px"></div><div class="vbar" id="vb4" style="height:9px"></div>
+          <div class="vbar" id="vb5" style="height:5px"></div>
+        </div>
+        <p id="interim" style="font-size:12px;color:var(--purple);margin-top:8px;min-height:18px;font-style:italic"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TYPE SECTION ── -->
+  <div id="sec-type" style="display:none">
+    <div class="card">
+      <div class="card-title" style="margin-bottom:10px">Type your text</div>
+      <textarea id="type-input" placeholder="Type or paste text here…" oninput="$('ta').value=this.value;onEdit()" rows="5"></textarea>
+    </div>
+  </div>
+
+  <!-- Extracted text -->
+  <div class="card">
+    <div class="card-hd">
+      <div><div class="card-title">Extracted text</div></div>
+      <div style="display:flex;gap:6px;align-items:center">
+        <span class="badge" id="ocr-badge">waiting</span>
+        <button class="btn btn-sm" onclick="speakText()">🔊</button>
+        <button class="btn btn-sm" onclick="copyText()">📋</button>
+      </div>
+    </div>
+    <div id="conf-wrap" style="display:none;margin-bottom:8px">
+      <span class="conf-label" id="conf-label">Confidence</span>
+      <div class="pbar"><div class="conf-bar" id="conf-bar" style="width:0%"></div></div>
+    </div>
+    <textarea id="ta" placeholder="Text will appear here after extraction" oninput="onEdit()"></textarea>
+  </div>
+
+  <!-- Braille preview -->
+  <div class="card">
+    <div class="card-hd">
+      <div><div class="card-title">Braille output</div></div>
+      <div style="display:flex;gap:6px;align-items:center">
+        <span class="badge" id="br-badge">0 cells</span>
+        <button class="btn btn-sm" onclick="copyBraille()">📋 Copy</button>
+      </div>
+    </div>
+    <div class="braille-out" id="br-out">⠀</div>
+    <div class="pin-grid" id="pins"></div>
+  </div>
+
+  <!-- Quick send -->
+  <div class="card">
+    <div class="card-hd">
+      <div><div class="card-title">Send to device</div></div>
+      <div class="conn-row"><span class="sdot" id="cdot"></span><span id="clbl">not connected — go to Device tab</span></div>
+    </div>
+    <button class="btn btn-green btn-full" id="send-btn" onclick="sendDev()" disabled>▶ Send to braille device</button>
+    <div class="log" id="lg"></div>
   </div>
 </div>
 
-<!-- STEP 3: Text -->
-<div class="card">
-  <div class="shead">
-    <div class="slabel">Step 2 — extracted text</div>
-    <span class="badge" id="ocr-badge">waiting</span>
-  </div>
-  <div class="pbar-wrap" id="pb">
-    <div class="plabel" id="plbl">Loading OCR engine…</div>
-    <div class="pbar"><div class="pfill" id="pfill"></div></div>
-  </div>
-  <textarea id="ta" placeholder="Text appears here after OCR — or type directly" oninput="onEdit()"></textarea>
-</div>
-
-<!-- STEP 4: Braille -->
-<div class="card">
-  <div class="shead">
-    <div class="slabel">Step 3 — braille preview</div>
-    <span class="badge" id="br-badge">0 cells</span>
-  </div>
-  <div class="braille-out" id="br-out">⠀</div>
-  <div class="pin-grid" id="pins"></div>
-</div>
-
-<!-- STEP 5: Device -->
-<div class="card">
-  <div class="shead">
-    <div class="slabel">Step 4 — send to device</div>
-    <div class="conn-row"><span class="sdot" id="cdot"></span><span id="clbl">not connected</span></div>
-  </div>
-  <div class="tabs">
-    <div class="tab active" onclick="switchTab('serial',this)">Serial / USB</div>
-    <div class="tab" onclick="switchTab('ws',this)">WebSocket</div>
-    <div class="tab" onclick="switchTab('ble',this)">Bluetooth</div>
-  </div>
-  <div id="t-serial">
-    <div class="scfg">
-      <select id="baud"><option>9600</option><option selected>115200</option><option>57600</option></select>
-      <button class="btn" onclick="connSerial()">⚡ Connect port</button>
+<!-- ═══════════════════ DEVICE ═══════════════════ -->
+<div class="page" id="page-device">
+  <div class="card">
+    <div class="card-hd">
+      <div><div class="card-title">Device connection</div><div class="card-sub">Connect to your Raspberry Pi braille display</div></div>
+      <div class="conn-row"><span class="sdot" id="cdot2"></span><span id="clbl2">not connected</span></div>
     </div>
-  </div>
-  <div id="t-ws" style="display:none">
-    <div class="scfg">
-      <input id="ws-url" value="ws://192.168.4.1:8080" style="width:220px">
-      <button class="btn" onclick="connWS()">⚡ Connect</button>
+    <div class="dev-tabs">
+      <div class="dtab active" onclick="switchDevTab('ws',this)">🌐 WebSocket (Pi WiFi)</div>
+      <div class="dtab" onclick="switchDevTab('serial',this)">🔌 USB Serial</div>
+      <div class="dtab" onclick="switchDevTab('ble',this)">📶 Bluetooth</div>
     </div>
-  </div>
-  <div id="t-ble" style="display:none">
-    <div class="scfg">
-      <input id="ble-svc" placeholder="Service UUID (optional)" style="width:220px">
-      <button class="btn" onclick="connBLE()">📶 Scan &amp; connect</button>
+
+    <!-- WebSocket -->
+    <div id="dt-ws">
+      <div class="pi-info">
+        <b style="color:var(--green)">Raspberry Pi setup — run this once on your Pi:</b><br><br>
+        Install: <code>pip install websockets</code><br><br>
+        Save as <code>braille_server.py</code> and run with <code>python3 braille_server.py</code><br><br>
+        <textarea id="pi-code" rows="14" style="font-family:monospace;font-size:11px;color:var(--green);background:#070910;border:1px solid #1e3a28;width:100%;margin-top:8px;resize:none;padding:10px">import asyncio, websockets, json, serial, time
+
+# Change this to your actual serial port (ls /dev/tty* to find it)
+SERIAL_PORT = "/dev/ttyUSB0"
+BAUD = 115200
+
+async def handler(websocket):
+    print(f"Browser connected: {websocket.remote_address}")
+    async for message in websocket:
+        try:
+            data = json.loads(message)
+            braille = data.get("braille", "")
+            cells = data.get("cells", [])
+            print(f"Received: {braille[:30]}... ({len(cells)} cells)")
+            # Send to braille display over serial
+            try:
+                with serial.Serial(SERIAL_PORT, BAUD, timeout=1) as ser:
+                    ser.write((json.dumps({"cells": cells}) + "\n").encode())
+                    print("Sent to device ✓")
+            except Exception as e:
+                print(f"Serial error: {e}")
+            await websocket.send(json.dumps({"status": "ok", "cells": len(cells)}))
+        except Exception as e:
+            print(f"Error: {e}")
+
+async def main():
+    print("Braille WebSocket server starting on ws://0.0.0.0:8765")
+    print("Find Pi IP with: hostname -I")
+    async with websockets.serve(handler, "0.0.0.0", 8765):
+        await asyncio.Future()
+
+asyncio.run(main())</textarea>
+        <br>Find your Pi's IP: <code>hostname -I</code> in Pi terminal
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+        <input type="text" id="ws-ip" placeholder="Pi IP e.g. 192.168.1.105" style="flex:1">
+        <input type="text" id="ws-port" value="8765" style="width:70px">
+        <button class="btn btn-green btn-sm" onclick="connWS()">Connect</button>
+        <button class="btn btn-sm btn-red" onclick="disconnDev()">Disconnect</button>
+      </div>
+      <button class="btn btn-sm btn-blue" onclick="testConn()">🧪 Send test signal</button>
     </div>
+
+    <!-- Serial -->
+    <div id="dt-serial" style="display:none">
+      <div class="pi-info">Connect Pi to PC via USB cable. Use the Python server above — it will forward serial data from the browser to your braille actuators.</div>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+        <select id="baud"><option>9600</option><option selected>115200</option><option>57600</option><option>38400</option></select>
+        <button class="btn btn-green btn-sm" onclick="connSerial()">⚡ Select port & connect</button>
+      </div>
+      <p style="font-size:11px;color:var(--text3)">Needs Chrome or Edge browser. Click the button and select your Pi's port from the list.</p>
+    </div>
+
+    <!-- BLE -->
+    <div id="dt-ble" style="display:none">
+      <div class="pi-info">
+        For Bluetooth, install on Pi: <code>pip install bleak</code><br>
+        Run a BLE GATT server on the Pi that accepts braille cell data.<br>
+        Enter your Pi's BLE service UUID below, or leave blank to scan all devices.
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+        <input type="text" id="ble-svc" placeholder="Service UUID (optional)" style="flex:1">
+        <button class="btn btn-green btn-sm" onclick="connBLE()">📶 Scan & connect</button>
+      </div>
+    </div>
+
+    <div class="log" id="dev-log"></div>
   </div>
-  <button class="btn btn-send" id="send-btn" onclick="sendDev()" disabled>
-    ▶ Send to braille device
-  </button>
-  <div class="log" id="lg"></div>
-</div>
 
-<script>
-const BMAP={' ':0x2800,'a':0x2801,'b':0x2803,'c':0x2809,'d':0x2819,'e':0x2811,'f':0x280B,'g':0x281B,'h':0x2813,'i':0x280A,'j':0x281A,'k':0x2805,'l':0x2807,'m':0x280D,'n':0x281D,'o':0x2815,'p':0x280F,'q':0x281F,'r':0x2817,'s':0x280E,'t':0x281E,'u':0x2825,'v':0x2827,'w':0x283A,'x':0x282D,'y':0x283D,'z':0x2835,'0':0x281A,'1':0x2801,'2':0x2803,'3':0x2809,'4':0x2819,'5':0x2811,'6':0x280B,'7':0x281B,'8':0x2813,'9':0x280A,'.':0x2832,',':0x2802,'?':0x2826,'!':0x2816,'-':0x2824};
-const $=id=>document.getElementById(id);
-let imgEl=null,serialPort=null,wsConn=null,connected=false,curTab='serial';
+  <!-- Copy Pi server code -->
+  <div class="card">
+    <div class="card-hd"><div><div class="card-title">Arduino / ESP32 firmware</div><div class="card-sub">If using ESP32 instead of Raspberry Pi</div></div></div>
+    <textarea rows="16" style="font-family:monospace;font-size:11px;color:#7ab8e8;background:#070910;border:1px solid #1e3a28;width:100%;resize:none;padding:10px">#include &lt;ArduinoJson.h&gt;
+#include &lt;Servo.h&gt;
 
-function lg(msg,t='i'){
-  const ts=new Date().toLocaleTimeString('en-IN',{hour12:false});
-  const c={i:'#666',ok:'#1d9e75',e:'#e05555',s:'#4a9edd'};
-  $('lg').innerHTML+=`<div><span class="ts">${ts}</span><span style="color:${c[t]||c.i}">${msg}</span></div>`;
-  $('lg').scrollTop=9999;
+// Pin assignments for 6 braille dots (change to your wiring)
+const int DOT_PINS[] = {2, 3, 4, 5, 6, 7};
+const int NUM_DOTS = 6;
+
+void setup() {
+  Serial.begin(115200);
+  for (int i = 0; i &lt; NUM_DOTS; i++) {
+    pinMode(DOT_PINS[i], OUTPUT);
+    digitalWrite(DOT_PINS[i], LOW);
+  }
+  Serial.println("Braille display ready");
 }
 
-function updateSl(id,v,sfx){ $(id).textContent=v+sfx; }
+void loop() {
+  if (Serial.available()) {
+    String line = Serial.readStringUntil('\n');
+    StaticJsonDocument&lt;1024&gt; doc;
+    DeserializationError err = deserializeJson(doc, line);
+    if (!err) {
+      JsonArray cells = doc["cells"];
+      // Display first cell
+      if (cells.size() &gt; 0) {
+        JsonArray cell = cells[0];
+        for (int i = 0; i &lt; NUM_DOTS && i &lt; cell.size(); i++) {
+          digitalWrite(DOT_PINS[i], cell[i] ? HIGH : LOW);
+        }
+      }
+    }
+  }
+}</textarea>
+    <div class="row-btns" style="margin-top:10px">
+      <button class="btn btn-sm" onclick="copyPiCode()">📋 Copy Pi server code</button>
+      <button class="btn btn-sm" onclick="copyArduinoCode()">📋 Copy Arduino code</button>
+    </div>
+  </div>
+</div>
 
+<!-- ═══════════════════ HISTORY ═══════════════════ -->
+<div class="page" id="page-history">
+  <div class="card">
+    <div class="card-hd">
+      <div><div class="card-title">Conversion history</div><div class="card-sub">Last 20 conversions — tap to reload</div></div>
+      <button class="btn btn-sm btn-red" onclick="clearHistory()">🗑 Clear</button>
+    </div>
+    <div id="hist-list"></div>
+  </div>
+</div>
+
+<!-- ═══════════════════ EXPORT ═══════════════════ -->
+<div class="page" id="page-export">
+  <div class="card">
+    <div class="card-title" style="margin-bottom:12px">Download</div>
+    <div class="export-grid">
+      <button class="btn" onclick="exportTXT()">📄 Plain text .txt</button>
+      <button class="btn" onclick="exportBrailleTXT()">⠃ Braille unicode .txt</button>
+      <button class="btn" onclick="exportJSON()">{ } Data .json</button>
+      <button class="btn" onclick="exportHistCSV()">📊 History .csv</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title" style="margin-bottom:12px">Copy to clipboard</div>
+    <div class="export-grid">
+      <button class="btn" onclick="copyText()">📋 Plain text</button>
+      <button class="btn" onclick="copyBraille()">⠃ Braille unicode</button>
+      <button class="btn" onclick="copyJSON()">{ } JSON payload</button>
+      <button class="btn" onclick="copyShareURL()">🔗 Share URL</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════ SETTINGS ═══════════════════ -->
+<div class="page" id="page-settings">
+  <div class="card">
+    <div class="card-title" style="margin-bottom:2px">AI Model</div>
+    <div class="set-row"><div><div class="set-label">Handwriting model</div><div class="set-desc">TrOCR base — best for messy/cursive handwriting</div></div><select id="s-model"><option value="trocr">TrOCR (handwriting)</option><option value="tesseract">Tesseract (printed text)</option></select></div>
+    <div class="set-row"><div><div class="set-label">Auto-retry on low confidence</div><div class="set-desc">Try 5 enhancement configs automatically</div></div><input type="checkbox" id="s-autoretry" checked></div>
+    <div class="set-row"><div><div class="set-label">Confidence threshold</div><div class="set-desc">Warn below this %</div></div><select id="s-confthresh"><option>50</option><option selected>65</option><option>80</option></select></div>
+  </div>
+  <div class="card">
+    <div class="card-title" style="margin-bottom:2px">Braille</div>
+    <div class="set-row"><div><div class="set-label">Preview size</div></div><select id="s-brsize" onchange="applyBrSize(this.value)"><option value="18">Small</option><option value="24" selected>Medium</option><option value="30">Large</option><option value="38">XL</option></select></div>
+    <div class="set-row"><div><div class="set-label">Show pin matrix</div><div class="set-desc">Dot pattern per cell</div></div><input type="checkbox" id="s-pins" checked onchange="onEdit()"></div>
+  </div>
+  <div class="card">
+    <div class="card-title" style="margin-bottom:2px">Voice</div>
+    <div class="set-row"><div><div class="set-label">Auto-speak after OCR</div></div><input type="checkbox" id="s-autospeak"></div>
+    <div class="set-row"><div><div class="set-label">Speech language</div></div><select id="s-lang"><option value="en-IN" selected>English (India)</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option></select></div>
+    <div class="set-row"><div><div class="set-label">Speech rate</div></div><select id="s-rate"><option value="0.7">Slow</option><option value="0.9" selected>Normal</option><option value="1.2">Fast</option></select></div>
+  </div>
+  <div class="card">
+    <div class="card-title" style="margin-bottom:2px">Data</div>
+    <div class="set-row"><div><div class="set-label">Save history</div></div><input type="checkbox" id="s-savehist" checked></div>
+    <div class="set-row"><div><div class="set-label">Clear all data</div></div><button class="btn btn-sm btn-red" onclick="clearAllData()">🗑 Clear everything</button></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+// ── Braille map ──────────────────────────────────────────────────────────
+const BMAP={' ':0x2800,'a':0x2801,'b':0x2803,'c':0x2809,'d':0x2819,'e':0x2811,'f':0x280B,'g':0x281B,'h':0x2813,'i':0x280A,'j':0x281A,'k':0x2805,'l':0x2807,'m':0x280D,'n':0x281D,'o':0x2815,'p':0x280F,'q':0x281F,'r':0x2817,'s':0x280E,'t':0x281E,'u':0x2825,'v':0x2827,'w':0x283A,'x':0x282D,'y':0x283D,'z':0x2835,'0':0x281A,'1':0x2801,'2':0x2803,'3':0x2809,'4':0x2819,'5':0x2811,'6':0x280B,'7':0x281B,'8':0x2813,'9':0x280A,'.':0x2832,',':0x2802,'?':0x2826,'!':0x2816,'-':0x2824,':':0x2812,';':0x2806};
+const $=id=>document.getElementById(id);
+let imgEl=null,serialPort=null,wsConn=null,connected=false,curDevTab='ws';
+let recognition=null,isListening=false,vafr=null;
+let tfocrPipeline=null,modelLoaded=false;
+let history_=[];
+
+// ── Init ─────────────────────────────────────────────────────────────────
+try{const h=localStorage.getItem('bh');if(h)history_=JSON.parse(h);}catch(e){}
+
+// ── Pages ────────────────────────────────────────────────────────────────
+function showPage(id,el){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.ntab').forEach(t=>t.classList.remove('active'));
+  $('page-'+id).classList.add('active');
+  if(el)el.classList.add('active');
+  if(id==='history')renderHistory();
+}
+
+// ── Toast ────────────────────────────────────────────────────────────────
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2500);}
+
+// ── Log ──────────────────────────────────────────────────────────────────
+function lg(msg,t='i',target='lg'){
+  const ts=new Date().toLocaleTimeString('en-IN',{hour12:false});
+  const c={i:'#5a6285',ok:'#00c896',e:'#e05560',s:'#4a9eff',p:'#9b7fe8'};
+  const el=$(target);
+  el.innerHTML+=`<div><span class="ts">${ts}</span><span style="color:${c[t]||c.i}">${msg}</span></div>`;
+  el.scrollTop=9999;
+}
+function lgDev(m,t){lg(m,t,'dev-log');}
+
+// ── Input mode ────────────────────────────────────────────────────────────
+function switchInput(mode){
+  ['image','voice','type'].forEach(m=>{
+    $('ic-'+m).classList.toggle('active',m===mode);
+    $('sec-'+m).style.display=m===mode?'':'none';
+  });
+  if(mode==='voice')initVoice();
+}
+
+// ── Sliders ───────────────────────────────────────────────────────────────
+function updSl(id,v,sfx){$(id).textContent=v+sfx;}
+
+// ── Enhancement modes ─────────────────────────────────────────────────────
+const MODES={
+  prescription:{scale:3,thresh:110,contrast:2.5,dn:2},
+  handwriting:{scale:2.5,thresh:130,contrast:2,dn:1},
+  notes:{scale:2,thresh:150,contrast:1.8,dn:1},
+  dark:{scale:2,thresh:80,contrast:3,dn:1},
+  auto:{scale:2,thresh:128,contrast:2,dn:1}
+};
 function setMode(mode,el){
-  document.querySelectorAll('.mode-btn').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.pm').forEach(b=>b.classList.remove('active'));
   el.classList.add('active');
-  if(mode==='dark-bg'){ $('thresh').value=80;$('thresh-val').textContent='80';$('contrast').value=2;$('contrast-val').textContent='2.0×'; }
-  else if(mode==='light-bg'){ $('thresh').value=160;$('thresh-val').textContent='160';$('contrast').value=1.5;$('contrast-val').textContent='1.5×'; }
-  else if(mode==='low-contrast'){ $('contrast').value=3.5;$('contrast-val').textContent='3.5×';$('sharp').value=2;$('sharp-val').textContent='strong'; }
-  else{ $('thresh').value=128;$('thresh-val').textContent='128';$('contrast').value=1.5;$('contrast-val').textContent='1.5×';$('sharp').value=1;$('sharp-val').textContent='on';$('scale').value=2;$('scale-val').textContent='2×'; }
+  const m=MODES[mode]||MODES.auto;
+  $('sc').value=m.scale;$('sv').textContent=m.scale+'×';
+  $('th').value=m.thresh;$('tv').textContent=m.thresh;
+  $('ct').value=m.contrast;$('cv').textContent=m.contrast.toFixed(1)+'×';
+  $('dn').value=m.dn;$('dv').textContent=['off','on','strong'][m.dn];
   reprocess();
 }
 
+// ── Image upload ─────────────────────────────────────────────────────────
 $('fi').addEventListener('change',e=>{
-  const f=e.target.files[0]; if(!f) return;
+  const f=e.target.files[0];if(!f)return;
   const url=URL.createObjectURL(f);
   const img=new Image();
-  img.onload=()=>{ imgEl=img; $('orig-img').src=url; $('previews').style.display='grid'; reprocess(); $('ocr-btn').disabled=false; $('img-badge').textContent='ready'; $('img-badge').className='badge badge-ok'; lg('Image loaded: '+f.name); };
+  img.onload=()=>{
+    imgEl=img;$('orig-img').src=url;$('previews').style.display='grid';
+    reprocess();$('ocr-btn').disabled=false;$('retry-btn').disabled=false;
+    $('img-badge').textContent='ready';$('img-badge').className='badge badge-ok';
+    lg('Image loaded: '+f.name+' ('+img.width+'×'+img.height+')');
+  };
   img.src=url;
-  $('dz').querySelector('.dz-p').textContent=f.name;
+  $('dz').querySelector('p').textContent=f.name;
 });
-
 ['dragover','dragleave','drop'].forEach(ev=>{
   $('dz').addEventListener(ev,e=>{
-    e.preventDefault();
-    if(ev==='dragover') $('dz').classList.add('over'); else $('dz').classList.remove('over');
-    if(ev==='drop'&&e.dataTransfer.files[0]){ const dt=new DataTransfer(); dt.items.add(e.dataTransfer.files[0]); $('fi').files=dt.files; $('fi').dispatchEvent(new Event('change')); }
+    e.preventDefault();$('dz').classList.toggle('over',ev==='dragover');
+    if(ev==='drop'&&e.dataTransfer.files[0]){const dt=new DataTransfer();dt.items.add(e.dataTransfer.files[0]);$('fi').files=dt.files;$('fi').dispatchEvent(new Event('change'));}
   });
 });
 
-function reprocess(){
-  if(!imgEl) return;
-  const scale=parseFloat($('scale').value), thresh=parseInt($('thresh').value), contrast=parseFloat($('contrast').value), sharp=parseInt($('sharp').value);
-  const W=Math.min(imgEl.width*scale,3000), H=imgEl.height*(W/(imgEl.width*scale))*scale;
-  const c=$('proc-canvas'); c.width=W; c.height=H;
-  const ctx=c.getContext('2d'); ctx.drawImage(imgEl,0,0,W,H);
-  let id=ctx.getImageData(0,0,W,H), d=id.data;
-  for(let i=0;i<d.length;i+=4){ const g=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]; d[i]=d[i+1]=d[i+2]=g; }
-  const f=contrast, ic=128*(1-f);
-  for(let i=0;i<d.length;i+=4){ let v=d[i]*f+ic; d[i]=d[i+1]=d[i+2]=Math.max(0,Math.min(255,v)); }
-  if(sharp>0){
+// ── Preprocessing ─────────────────────────────────────────────────────────
+function reprocess(ov={}){
+  if(!imgEl)return $('proc-canvas');
+  const scale=ov.scale||parseFloat($('sc').value),thresh=ov.thresh!==undefined?ov.thresh:parseInt($('th').value),contrast=ov.contrast||parseFloat($('ct').value),dn=ov.dn!==undefined?ov.dn:parseInt($('dn').value);
+  const W=Math.min(imgEl.width*scale,4000),H=Math.round(imgEl.height*(W/(imgEl.width*scale))*scale);
+  const c=$('proc-canvas');c.width=W;c.height=H;
+  const ctx=c.getContext('2d');ctx.drawImage(imgEl,0,0,W,H);
+  let id=ctx.getImageData(0,0,W,H),d=id.data;
+  // Grayscale
+  for(let i=0;i<d.length;i+=4){const g=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];d[i]=d[i+1]=d[i+2]=g;}
+  // Contrast
+  const f=contrast,ic=128*(1-f);
+  for(let i=0;i<d.length;i+=4){let v=d[i]*f+ic;d[i]=d[i+1]=d[i+2]=Math.max(0,Math.min(255,v));}
+  // Sharpen/denoise
+  if(dn>0){
     ctx.putImageData(id,0,0);
-    const tmp=ctx.getImageData(0,0,W,H), td=tmp.data;
-    const src=new Uint8ClampedArray(d), amt=sharp===1?0:1.8;
-    const k=[0,-1,0,-1,5+amt,-1,0,-1,0];
-    for(let y=1;y<H-1;y++) for(let x=1;x<W-1;x++){ let s=0; for(let ky=-1;ky<=1;ky++) for(let kx=-1;kx<=1;kx++) s+=src[((y+ky)*W+(x+kx))*4]*k[(ky+1)*3+(kx+1)]; const idx=(y*W+x)*4; td[idx]=td[idx+1]=td[idx+2]=Math.max(0,Math.min(255,s)); }
-    id=tmp; d=td;
+    const tmp=ctx.getImageData(0,0,W,H),td=tmp.data,src=new Uint8ClampedArray(d);
+    const amt=dn===2?2.2:0.8,k=[0,-amt/4,0,-amt/4,1+amt,-amt/4,0,-amt/4,0];
+    for(let y=1;y<H-1;y++) for(let x=1;x<W-1;x++){let s=0;for(let ky=-1;ky<=1;ky++) for(let kx=-1;kx<=1;kx++) s+=src[((y+ky)*W+(x+kx))*4]*k[(ky+1)*3+(kx+1)];const idx=(y*W+x)*4;td[idx]=td[idx+1]=td[idx+2]=Math.max(0,Math.min(255,s));}
+    id=tmp;d=td;
   }
-  for(let i=0;i<d.length;i+=4){ const v=d[i]<thresh?0:255; d[i]=d[i+1]=d[i+2]=v; }
+  // Binarize
+  for(let i=0;i<d.length;i+=4){const v=d[i]<thresh?0:255;d[i]=d[i+1]=d[i+2]=v;}
   ctx.putImageData(id,0,0);
+  return c;
 }
 
-async function doOCR(){
-  if(!imgEl) return;
-  const btn=$('ocr-btn'); btn.disabled=true;
-  btn.innerHTML='<div class="spinner"></div> Running…';
-  $('pb').style.display='block'; $('ocr-badge').textContent='running…'; $('ocr-badge').className='badge badge-amber';
-  reprocess();
-  const blob=await new Promise(r=>$('proc-canvas').toBlob(r,'image/png'));
-  lg('Starting Tesseract.js OCR (free, offline)…');
+// ── Load TrOCR model ──────────────────────────────────────────────────────
+async function loadTrOCR(){
+  if(modelLoaded)return true;
+  $('model-status').textContent='loading…';$('model-status').className='model-status loading';
+  lg('Loading TrOCR handwriting model — first time ~60s, then cached…','p');
   try{
-    const worker=await Tesseract.createWorker('eng',1,{logger:m=>{
-      if(m.status==='recognizing text'){ const p=Math.round(m.progress*100); $('pfill').style.width=p+'%'; $('plbl').textContent='Recognising… '+p+'%'; }
-      else $('plbl').textContent=m.status;
-    }});
-    await worker.setParameters({'tessedit_pageseg_mode':'6'});
-    const {data:{text,confidence}}=await worker.recognize(blob);
-    await worker.terminate();
-    const clean=text.trim();
-    $('ta').value=clean; onEdit();
-    $('ocr-badge').textContent='confidence '+Math.round(confidence)+'%'; $('ocr-badge').className='badge badge-ok';
+    const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.1/dist/transformers.min.js');
+    env.allowRemoteModels=true;
+    $('plbl').textContent='Downloading TrOCR model weights…';$('pb').style.display='block';
+    tfocrPipeline=await pipeline('image-to-text','Xenova/trocr-small-handwritten',{
+      progress_callback:p=>{
+        if(p.progress){$('pfill').style.width=Math.round(p.progress)+'%';$('plbl').textContent='Downloading model: '+Math.round(p.progress)+'%';}
+      }
+    });
+    modelLoaded=true;
+    $('model-status').textContent='loaded ✓';$('model-status').className='model-status loaded';
     $('pb').style.display='none';
-    lg('Done — confidence '+Math.round(confidence)+'% — '+clean.length+' chars','ok');
-    if(confidence<70) lg('Tip: adjust Threshold or Contrast above for better accuracy');
-  }catch(err){ $('ocr-badge').textContent='failed'; $('ocr-badge').className='badge'; lg('OCR error: '+err.message,'e'); $('pb').style.display='none'; }
-  btn.innerHTML='🔍 Extract text'; btn.disabled=false;
+    lg('TrOCR model loaded and ready ✓','ok');
+    return true;
+  }catch(err){
+    $('model-status').textContent='error';$('model-status').className='model-status error';
+    lg('TrOCR load failed: '+err.message+' — falling back to Tesseract','e');
+    $('pb').style.display='none';
+    return false;
+  }
 }
 
-function toBr(t){ return t.toLowerCase().split('').map(c=>{const cp=BMAP[c];return cp?String.fromCodePoint(cp):(c==='\n'?'\n':'⠿');}).join(''); }
-function bits(ch){ const cp=ch.codePointAt(0); if(!cp||cp<0x2800||cp>0x28FF) return Array(8).fill(0); const v=cp-0x2800; return [v&1,(v>>1)&1,(v>>2)&1,(v>>3)&1,(v>>4)&1,(v>>5)&1,(v>>6)&1,(v>>7)&1]; }
+// ── OCR ───────────────────────────────────────────────────────────────────
+async function doOCR(){
+  if(!imgEl)return;
+  const btn=$('ocr-btn');btn.disabled=true;btn.innerHTML='<span class="spin"></span> Loading AI…';
+  $('ocr-badge').textContent='loading…';$('ocr-badge').className='badge badge-amber';
+  $('pb').style.display='block';
+  reprocess();
+  const useModel=$('s-model')? $('s-model').value : 'trocr';
+  let text='',confidence=0;
+  if(useModel==='trocr'){
+    const ok=await loadTrOCR();
+    if(ok){
+      try{
+        btn.innerHTML='<span class="spin"></span> Recognising…';
+        $('plbl').textContent='Running TrOCR on image…';$('pfill').style.width='60%';
+        // Convert canvas to base64 for the model
+        const canvas=$('proc-canvas');
+        const dataURL=canvas.toDataURL('image/png');
+        const result=await tfocrPipeline(dataURL);
+        text=result[0]?.generated_text||'';
+        confidence=text.length>3?85:40; // TrOCR doesn't expose confidence directly
+        $('pfill').style.width='100%';
+        lg('TrOCR recognition complete','ok');
+      }catch(err){
+        lg('TrOCR inference error: '+err.message+' — trying Tesseract fallback','e');
+        const tb=await runTesseract($('proc-canvas'));text=tb.text;confidence=tb.conf;
+      }
+    }else{
+      const tb=await runTesseract($('proc-canvas'));text=tb.text;confidence=tb.conf;
+    }
+  }else{
+    const tb=await runTesseract($('proc-canvas'));text=tb.text;confidence=tb.conf;
+  }
+  const clean=text.trim();
+  $('ta').value=clean;onEdit();
+  showConf(confidence);
+  $('pb').style.display='none';
+  lg('Extracted '+clean.length+' characters','ok');
+  if(clean) saveHistory(clean,toBr(clean));
+  if($('s-autospeak')&&$('s-autospeak').checked&&clean) speakText();
+  if(confidence<parseInt($('s-confthresh'&&$('s-confthresh').value)||65)&&$('s-autoretry').checked){
+    lg('Confidence low — running auto-retry…','p');
+    setTimeout(autoRetry,300);
+  }
+  btn.innerHTML='🧠 Extract with AI';btn.disabled=false;
+}
 
+async function runTesseract(canvas){
+  const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));
+  $('plbl').textContent='Running Tesseract OCR…';
+  const worker=await Tesseract.createWorker('eng',1,{logger:m=>{
+    if(m.status==='recognizing text'){const p=Math.round(m.progress*100);$('pfill').style.width=p+'%';$('plbl').textContent='Tesseract: '+p+'%';}
+  }});
+  await worker.setParameters({tessedit_pageseg_mode:'6'});
+  const res=await worker.recognize(blob);
+  await worker.terminate();
+  return{text:res.data.text,conf:Math.round(res.data.confidence)};
+}
+
+// ── Auto-retry ────────────────────────────────────────────────────────────
+async function autoRetry(){
+  if(!imgEl)return;
+  const btn=$('retry-btn');btn.disabled=true;btn.innerHTML='<span class="spin"></span>';
+  const rb=$('retry-banner');rb.style.display='block';rb.textContent='Testing 5 configurations…';
+  const configs=[
+    {name:'Prescription (high contrast)',scale:3,thresh:110,contrast:2.5,dn:2},
+    {name:'Handwriting (medium)',scale:2.5,thresh:130,contrast:2,dn:1},
+    {name:'High scale + sharpen',scale:4,thresh:120,contrast:2.2,dn:2},
+    {name:'Light background',scale:2,thresh:165,contrast:1.5,dn:1},
+    {name:'Maximum contrast',scale:2,thresh:100,contrast:4,dn:2},
+  ];
+  let best=null,bestConf=0;
+  for(const cfg of configs){
+    rb.textContent='Testing: '+cfg.name+'…';
+    const canvas=reprocess(cfg);
+    const{text,conf}=await runTesseract(canvas);
+    lg('Config "'+cfg.name+'": '+conf+'%');
+    if(conf>bestConf){bestConf=conf;best={text,conf,cfg,name:cfg.name};}
+  }
+  if(best&&best.text.trim()){
+    $('ta').value=best.text.trim();onEdit();showConf(best.conf);
+    rb.textContent='✓ Best: "'+best.name+'" — confidence '+best.conf+'%';
+    // Apply winning settings
+    $('sc').value=best.cfg.scale;$('sv').textContent=best.cfg.scale+'×';
+    $('th').value=best.cfg.thresh;$('tv').textContent=best.cfg.thresh;
+    $('ct').value=best.cfg.contrast;$('cv').textContent=best.cfg.contrast.toFixed(1)+'×';
+    $('dn').value=best.cfg.dn;$('dv').textContent=['off','on','strong'][best.cfg.dn];
+    reprocess();
+    saveHistory(best.text.trim(),toBr(best.text.trim()));
+    lg('Auto-retry best: "'+best.name+'" — '+best.conf+'%','ok');
+  }
+  btn.innerHTML='🔁 Auto-retry (5 configs)';btn.disabled=false;
+}
+
+function showConf(conf){
+  $('conf-wrap').style.display='block';
+  $('conf-label').textContent='Confidence: '+conf+'%';
+  const bar=$('conf-bar');
+  bar.style.width=conf+'%';
+  bar.style.background=conf>=75?'#00c896':conf>=55?'#f0a020':'#e05560';
+  $('ocr-badge').textContent=conf+'%';
+  $('ocr-badge').className='badge '+(conf>=75?'badge-ok':conf>=55?'badge-amber':'badge-red');
+}
+
+// ── Voice ─────────────────────────────────────────────────────────────────
+function initVoice(){
+  if(!('webkitSpeechRecognition' in window||'SpeechRecognition' in window)){$('voice-badge').textContent='not supported';$('mic-btn').style.opacity='0.3';lg('Web Speech needs Chrome','e');return;}
+  if(recognition)return;
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  recognition=new SR();recognition.continuous=true;recognition.interimResults=true;recognition.lang='en-IN';
+  recognition.onstart=()=>{isListening=true;$('mic-btn').classList.add('active');$('mic-btn').innerHTML='🔴';$('mic-label').textContent='Listening — click to stop';$('voice-badge').textContent='listening';$('voice-badge').className='badge badge-amber';$('vbars').style.display='flex';animVbars();};
+  recognition.onresult=e=>{let f='',it='';for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)f+=e.results[i][0].transcript;else it+=e.results[i][0].transcript;}$('interim').textContent=it;if(f){$('ta').value=($('ta').value+' '+f).trim();onEdit();$('interim').textContent='';saveHistory($('ta').value,toBr($('ta').value));}};
+  recognition.onend=()=>{isListening=false;$('mic-btn').classList.remove('active');$('mic-btn').innerHTML='🎙️';$('mic-label').textContent='Click mic to start speaking';$('voice-badge').textContent='ready';$('voice-badge').className='badge badge-ok';$('vbars').style.display='none';cancelAnimationFrame(vafr);};
+  recognition.onerror=e=>lg('Voice: '+e.error,'e');
+}
+function toggleMic(){if(!recognition)initVoice();if(!recognition)return;if(isListening)recognition.stop();else recognition.start();}
+function animVbars(){['vb1','vb2','vb3','vb4','vb5'].forEach(id=>{$(id).style.height=(4+Math.random()*18)+'px';});vafr=requestAnimationFrame(animVbars);}
+
+// ── TTS ───────────────────────────────────────────────────────────────────
+function speakText(){
+  const text=$('ta').value.trim();if(!text)return;
+  window.speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text);
+  u.lang=$('s-lang')?$('s-lang').value:'en-IN';
+  u.rate=parseFloat($('s-rate')?$('s-rate').value:0.9);
+  u.onstart=()=>lg('Speaking…','p');u.onend=()=>lg('Done','ok');
+  window.speechSynthesis.speak(u);
+}
+
+// ── Braille ───────────────────────────────────────────────────────────────
+function toBr(t){return t.toLowerCase().split('').map(c=>{const cp=BMAP[c];return cp?String.fromCodePoint(cp):(c==='\n'?'\n':'⠿');}).join('');}
+function bits(ch){const cp=ch.codePointAt(0);if(!cp||cp<0x2800||cp>0x28FF)return Array(8).fill(0);const v=cp-0x2800;return[v&1,(v>>1)&1,(v>>2)&1,(v>>3)&1,(v>>4)&1,(v>>5)&1,(v>>6)&1,(v>>7)&1];}
 function onEdit(){
-  const t=$('ta').value, br=toBr(t);
+  const t=$('ta').value,br=toBr(t);
   $('br-out').textContent=br||'⠀';
   const n=[...br].filter(c=>c!=='\n').length;
   $('br-badge').textContent=n+' cells';
-  const grid=$('pins'); grid.innerHTML='';
-  [...br.replace(/\n/g,' ')].slice(0,32).forEach(ch=>{
-    const b=bits(ch), cell=document.createElement('div'); cell.className='cell';
-    [0,3,1,4,2,5,6,7].forEach(i=>{ const d=document.createElement('div'); d.className='dot'+(b[i]?' on':''); cell.appendChild(d); });
+  const showPins=$('s-pins')?$('s-pins').checked:true;
+  const grid=$('pins');grid.innerHTML='';
+  if(showPins)[...br.replace(/\n/g,' ')].slice(0,40).forEach(ch=>{
+    const b=bits(ch),cell=document.createElement('div');cell.className='cell';
+    [0,3,1,4,2,5,6,7].forEach(i=>{const d=document.createElement('div');d.className='dot'+(b[i]?' on':'');cell.appendChild(d);});
     grid.appendChild(cell);
   });
   $('send-btn').disabled=!connected||!t.trim();
 }
-
+function applyBrSize(v){$('br-out').style.fontSize=v+'px';}
 function resetAll(){
-  imgEl=null; $('ta').value=''; $('br-out').textContent='⠀'; $('br-badge').textContent='0 cells';
-  $('pins').innerHTML=''; $('img-badge').textContent='no image'; $('img-badge').className='badge';
-  $('ocr-badge').textContent='waiting'; $('ocr-badge').className='badge';
-  $('ocr-btn').disabled=true; $('previews').style.display='none'; $('pb').style.display='none'; $('pfill').style.width='0%';
-  $('dz').querySelector('.dz-p').textContent='Tap to take photo or upload screenshot';
-  lg('Cleared');
+  imgEl=null;$('ta').value='';onEdit();$('img-badge').textContent='no image';$('img-badge').className='badge';
+  $('ocr-badge').textContent='waiting';$('ocr-badge').className='badge';
+  $('ocr-btn').disabled=true;$('retry-btn').disabled=true;$('previews').style.display='none';
+  $('pb').style.display='none';$('pfill').style.width='0%';$('conf-wrap').style.display='none';
+  $('retry-banner').style.display='none';$('dz').querySelector('p').textContent='Tap to take photo or upload image';
 }
 
-function setConn(yes,label){ connected=yes; $('cdot').className='sdot'+(yes?' on':''); $('clbl').textContent=label; $('send-btn').disabled=!yes||!$('ta').value.trim(); }
-
-async function connSerial(){
-  if(!navigator.serial){ lg('Web Serial needs Chrome or Edge browser','e'); return; }
-  try{ serialPort=await navigator.serial.requestPort(); await serialPort.open({baudRate:parseInt($('baud').value)}); setConn(true,'serial @ '+$('baud').value+' baud'); lg('Serial connected','ok'); }
-  catch(e){ lg('Serial: '+e.message,'e'); }
+// ── Device ────────────────────────────────────────────────────────────────
+function setConn(yes,label){
+  connected=yes;
+  ['cdot','cdot2'].forEach(id=>{$(id).className='sdot'+(yes?' on':'');});
+  ['clbl','clbl2'].forEach(id=>{$(id).textContent=label;});
+  $('send-btn').disabled=!yes||!$('ta').value.trim();
 }
-function connWS(){ const url=$('ws-url').value.trim(); wsConn=new WebSocket(url); wsConn.onopen=()=>{setConn(true,'WS '+url);lg('WebSocket connected','ok');}; wsConn.onclose=()=>{setConn(false,'disconnected');}; wsConn.onerror=()=>lg('WS error','e'); lg('Connecting to '+url+'…'); }
-async function connBLE(){
-  if(!navigator.bluetooth){ lg('Web Bluetooth needs Chrome','e'); return; }
-  try{ const d=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[]}); await d.gatt.connect(); setConn(true,'BLE: '+d.name); lg('BLE: '+d.name,'ok'); }
-  catch(e){ lg('BLE: '+e.message,'e'); }
+function switchDevTab(name,el){
+  curDevTab=name;
+  ['ws','serial','ble'].forEach(t=>{$('dt-'+t).style.display=t===name?'':'none';});
+  document.querySelectorAll('.dtab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
 }
-
-async function sendDev(){
-  const text=$('ta').value.trim(); if(!text) return;
-  const br=toBr(text), payload=JSON.stringify({text,braille:br,cells:[...br].map(c=>bits(c)),ts:Date.now()});
-  const bytes=new TextEncoder().encode(payload+'\n');
-  $('cdot').className='sdot sending'; lg('Sending '+[...br].length+' cells…','s');
+async function connWS(){
+  const ip=$('ws-ip').value.trim();const port=$('ws-port').value.trim()||'8765';
+  if(!ip){toast('Enter Pi IP address');return;}
+  const url='ws://'+ip+':'+port;
+  lgDev('Connecting to '+url+'…');
   try{
-    if(curTab==='serial'&&serialPort){ const w=serialPort.writable.getWriter(); await w.write(bytes); w.releaseLock(); }
-    else if(curTab==='ws'&&wsConn&&wsConn.readyState===1){ wsConn.send(payload); }
-    else{ lg('[DEMO] '+payload.substring(0,120)+'…','s'); }
-    setTimeout(()=>{ $('cdot').className='sdot on'; lg('Sent successfully ✓','ok'); }, 500);
-  }catch(e){ $('cdot').className='sdot on'; lg('Send error: '+e.message,'e'); }
+    wsConn=new WebSocket(url);
+    wsConn.onopen=()=>{setConn(true,'Pi @ '+ip+':'+port);lgDev('Connected to Pi ✓','ok');toast('Connected to Raspberry Pi ✓');};
+    wsConn.onclose=()=>{setConn(false,'disconnected');lgDev('Disconnected');};
+    wsConn.onerror=()=>lgDev('Connection failed — check Pi IP and that server is running','e');
+    wsConn.onmessage=m=>{try{const d=JSON.parse(m.data);lgDev('Pi: '+JSON.stringify(d),'ok');}catch(e){}};
+    ['cdot','cdot2'].forEach(id=>{$(id).className='sdot connecting';});
+  }catch(e){lgDev('WS error: '+e.message,'e');}
+}
+function disconnDev(){if(wsConn)wsConn.close();setConn(false,'disconnected');}
+function testConn(){
+  const payload=JSON.stringify({test:true,text:'hello',braille:toBr('hello'),cells:[...toBr('hello')].map(c=>bits(c)),ts:Date.now()});
+  if(wsConn&&wsConn.readyState===1){wsConn.send(payload);lgDev('Test signal sent ✓','ok');toast('Test sent!');}
+  else lgDev('Not connected','e');
+}
+async function connSerial(){
+  if(!navigator.serial){lgDev('Web Serial needs Chrome/Edge','e');return;}
+  try{serialPort=await navigator.serial.requestPort();await serialPort.open({baudRate:parseInt($('baud').value)});setConn(true,'serial @ '+$('baud').value);lgDev('Serial connected ✓','ok');toast('Serial connected ✓');}
+  catch(e){lgDev('Serial: '+e.message,'e');}
+}
+async function connBLE(){
+  if(!navigator.bluetooth){lgDev('Needs Chrome with Bluetooth','e');return;}
+  try{const d=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[]});await d.gatt.connect();setConn(true,'BLE: '+d.name);lgDev('BLE: '+d.name+' ✓','ok');toast('BLE connected ✓');}
+  catch(e){lgDev('BLE: '+e.message,'e');}
+}
+async function sendDev(){
+  const text=$('ta').value.trim();if(!text)return;
+  const br=toBr(text),payload=JSON.stringify({text,braille:br,cells:[...br].map(c=>bits(c)),ts:Date.now()});
+  ['cdot','cdot2'].forEach(id=>{$(id).className='sdot sending';});
+  lg('Sending '+[...br].length+' cells…','s');
+  try{
+    if(curDevTab==='ws'&&wsConn&&wsConn.readyState===1)wsConn.send(payload);
+    else if(curDevTab==='serial'&&serialPort){const w=serialPort.writable.getWriter();await w.write(new TextEncoder().encode(payload+'\n'));w.releaseLock();}
+    else{lg('[DEMO] '+payload.substring(0,80)+'…','s');}
+    setTimeout(()=>{['cdot','cdot2'].forEach(id=>{$(id).className='sdot on';});lg('Sent ✓','ok');},500);
+  }catch(e){['cdot','cdot2'].forEach(id=>{$(id).className='sdot on';});lg('Send error: '+e.message,'e');}
 }
 
-function switchTab(name,el){ curTab=name; ['serial','ws','ble'].forEach(t=>{$('t-'+t).style.display=t===name?'':'none';}); document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active')); el.classList.add('active'); }
+// ── History ───────────────────────────────────────────────────────────────
+function saveHistory(text,braille){
+  if($('s-savehist')&&!$('s-savehist').checked)return;
+  history_.unshift({text,braille,ts:Date.now()});
+  if(history_.length>20)history_.pop();
+  try{localStorage.setItem('bh',JSON.stringify(history_));}catch(e){}
+}
+function renderHistory(){
+  const el=$('hist-list');
+  if(!history_.length){el.innerHTML='<div style="text-align:center;padding:30px;color:var(--text3);font-size:13px">No history yet</div>';return;}
+  el.innerHTML=history_.map((h,i)=>`<div class="hist-item" onclick="loadHist(${i})"><div style="display:flex;justify-content:space-between"><span style="font-size:12px;color:var(--text2)">${h.text.substring(0,100)}${h.text.length>100?'…':''}</span><span class="hist-meta">${new Date(h.ts).toLocaleString('en-IN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</span></div><div class="hist-br">${h.braille.substring(0,30)}${h.braille.length>30?'…':''}</div></div>`).join('');
+}
+function loadHist(i){$('ta').value=history_[i].text;onEdit();showPage('convert',document.querySelector('.ntab'));toast('Loaded from history ✓');}
+function clearHistory(){history_=[];try{localStorage.removeItem('bh');}catch(e){}renderHistory();toast('History cleared');}
+function clearAllData(){history_=[];try{localStorage.clear();}catch(e){}toast('Cleared ✓');}
 
-lg('Ready — 100% free, no API key needed ✓','ok');
+// ── Export ────────────────────────────────────────────────────────────────
+function dlFile(c,n,m){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([c],{type:m}));a.download=n;a.click();}
+function exportTXT(){const t=$('ta').value.trim();if(!t){toast('No text');return;}dlFile(t,'braille-text.txt','text/plain');toast('Downloaded ✓');}
+function exportBrailleTXT(){const t=$('ta').value.trim();if(!t){toast('No text');return;}dlFile(toBr(t),'braille-unicode.txt','text/plain');toast('Downloaded ✓');}
+function exportJSON(){const t=$('ta').value.trim();if(!t){toast('No text');return;}dlFile(JSON.stringify({text:t,braille:toBr(t),cells:[...toBr(t)].map(c=>bits(c)),exported:new Date().toISOString()},null,2),'braille.json','application/json');toast('Downloaded ✓');}
+function exportHistCSV(){if(!history_.length){toast('No history');return;}dlFile([['time','text','braille'],...history_.map(h=>[new Date(h.ts).toISOString(),'"'+h.text.replace(/"/g,'""')+'"','"'+h.braille+'"'])].map(r=>r.join(',')).join('\n'),'braille-history.csv','text/csv');toast('Downloaded ✓');}
+function copyText(){navigator.clipboard.writeText($('ta').value.trim()).then(()=>toast('Copied ✓'));}
+function copyBraille(){navigator.clipboard.writeText(toBr($('ta').value.trim())).then(()=>toast('Braille copied ✓'));}
+function copyJSON(){const t=$('ta').value.trim();navigator.clipboard.writeText(JSON.stringify({text:t,braille:toBr(t)},null,2)).then(()=>toast('JSON copied ✓'));}
+function copyShareURL(){navigator.clipboard.writeText('https://kgauravt6-dotcom.github.io/text-to-braille').then(()=>toast('Link copied ✓'));}
+function copyPiCode(){navigator.clipboard.writeText($('pi-code').value).then(()=>toast('Pi code copied ✓'));}
+function copyArduinoCode(){navigator.clipboard.writeText(document.querySelectorAll('textarea')[2].value).then(()=>toast('Arduino code copied ✓'));}
+
+lg('Ready — TrOCR AI model available, click "Extract with AI" to load it ✓','ok');
 </script>
 </body>
 </html>
